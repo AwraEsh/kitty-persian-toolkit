@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+*.ttf
+*.otf
+*.xwd
+.DS_Store

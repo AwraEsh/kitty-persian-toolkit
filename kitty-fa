@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+"""Install independent Persian and appearance settings for Kitty and Zsh."""
+import argparse
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parent
+HOME = Path.home()
+CONFIG = Path(os.environ.get('XDG_CONFIG_HOME', HOME/'.config'))
+DATA = Path(os.environ.get('XDG_DATA_HOME', HOME/'.local/share'))
+KITTY = Path(os.environ.get('KITTY_CONFIG_DIRECTORY', CONFIG/'kitty'))
+MANAGED = KITTY/'kitty-fa'
+STATE = Path(os.environ.get('XDG_STATE_HOME', HOME/'.local/state'))/'kitty-fa'
+ZSHRC = Path(os.environ.get('ZDOTDIR', HOME)) / '.zshrc'
+BEGIN = '# >>> kitty-fa '
+END = '# <<< kitty-fa '
+THEMES = ('midnight', 'aurora', 'ember')
+FONT_DIR = DATA/'fonts'/'JetVazirTerminal'
+FONT_RULE = CONFIG/'fontconfig'/'conf.d'/'85-jetvazir-terminal.conf'
+
+def write(path, content):
+    path = path.resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists() and path.read_text(encoding='utf-8') == content:
+        return
+    if path.exists():
+        backup = STATE/'backups'/f'{time.time_ns()}-{path.name}'
+        backup.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, backup)
+    # Write next to the destination and preserve an existing file's permissions.
+    with tempfile.NamedTemporaryFile('w', encoding='utf-8', dir=path.parent,
+                                     prefix='.kitty-fa-', delete=False) as handle:
+        temporary = Path(handle.name)
+        handle.write(content)
+        handle.flush()
+        os.fsync(handle.fileno())
+    try:
+        if path.exists():
+            shutil.copymode(path, temporary)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+def managed_block(path, name, content=None, prepend=False):
+    if content is None and not path.exists():
+        return
+    text = path.read_text(encoding='utf-8') if path.exists() else ''
+    pattern = rf'(?ms)^{re.escape(BEGIN+name)}\n.*?^{re.escape(END+name)}(?:\n(?:\n)?)?'
+    text = re.sub(pattern, '', text)
+    if content is not None:
+        block = f'{BEGIN+name}\n{content.rstrip()}\n{END+name}\n'
+        text = block + '\n' + text if prepend else text.rstrip('\n') + '\n\n' + block
+    write(path, text)
+
+def include(name):
+    managed_block(KITTY/'kitty.conf', name, f'include kitty-fa/{name}.conf')
+
+def kitty_version():
+    if not shutil.which('kitty'):
+        return (0, 0)
+    result = subprocess.run(['kitty', '--version'], text=True, capture_output=True, check=True)
+    match = re.search(r'(\d+)\.(\d+)', result.stdout)
+    return tuple(map(int, match.groups())) if match else (0, 0)
+
+def require(*commands):
+    missing = [command for command in commands if not shutil.which(command)]
+    if missing:
+        raise SystemExit("Missing required commands: " + ", ".join(missing)
+                         + ". Install them using your distribution's package manager; see README.")
+
+def font_match(family, style='Regular'):
+    if not shutil.which('fc-match'):
+        return '', ''
+    result = subprocess.run(['fc-match', '-f', '%{family}\n%{file}', f'{family}:style={style}'],
+                            text=True, capture_output=True, check=True)
+    family_names, _, filename = result.stdout.partition('\n')
+    return family_names, filename
+
+def has_font(family):
+    names, _ = font_match(family)
+    return family.casefold() in [name.strip().casefold() for name in names.split(',')]
+
+def install_persian(args):
+    require('kitty', 'zsh', 'fc-match', 'fc-cache')
+    if args.method == 'auto':
+        if args.base_family == 'JetBrainsMono Nerd Font' and not has_font(args.base_family) and has_font('JetBrains Mono'):
+            args.base_family = 'JetBrains Mono'
+        args.method = 'hybrid' if (FONT_DIR/'JetVazirTerminal-Regular.ttf').exists() else 'mapped'
+    if args.method == 'mapped':
+        missing = [family for family in (args.base_family, 'Vazirmatn') if not has_font(family)]
+        if missing:
+            raise SystemExit("Missing font families: " + ", ".join(missing)
+                             + ". Install the fonts or select your Latin font with --base-family.")
+
+    if not 6 <= args.font_size <= 48:
+        raise SystemExit('Font size must be between 6 and 48 points.')
+    if args.method == 'hybrid':
+        if not (FONT_DIR/'JetVazirTerminal-Regular.ttf').exists() and not args.base_dir and not args.vazir:
+            _, base_file = font_match(args.base_family)
+            _, vazir_file = font_match('Vazirmatn')
+            if has_font(args.base_family) and has_font('Vazirmatn') and base_file and vazir_file:
+                source = Path(base_file)
+                if source.name.endswith('-Regular.ttf'):
+                    args.base_dir = source.parent
+                    args.base_prefix = source.name.removesuffix('-Regular.ttf')
+                    args.vazir = Path(vazir_file)
+        if bool(args.base_dir) != bool(args.vazir):
+            raise SystemExit('Supply both --base-dir and --vazir.')
+        if args.base_dir and args.vazir:
+            if not args.vazir.is_file():
+                raise SystemExit(f'Vazirmatn font file unavailable: {args.vazir}')
+            missing_faces = [style for style in ('Regular','Bold','Italic','BoldItalic')
+                 if not (args.base_dir/f'{args.base_prefix}-{style}.ttf').is_file()]
+            if missing_faces:
+                raise SystemExit('Missing base font styles: ' + ', '.join(missing_faces)
+                                 + '. Supply the correct --base-dir and --base-prefix.')
+            try:
+                import fontTools
+            except ImportError:
+                raise SystemExit('FontTools is required for hybrid generation. Install python3-fonttools or fonttools.')
+            with tempfile.TemporaryDirectory(prefix='kitty-fa-font-') as temp:
+                subprocess.run([sys.executable, str(ROOT/'scripts/build-font.py'),
+                    '--base-dir', str(args.base_dir), '--base-prefix', args.base_prefix,
+                    '--vazir', str(args.vazir), '--output', temp], check=True)
+                FONT_DIR.mkdir(parents=True, exist_ok=True)
+                for f in Path(temp).glob('*.ttf'):
+                    shutil.copy2(f, FONT_DIR/f.name)
+        if not all((FONT_DIR/f'JetVazirTerminal-{style}.ttf').is_file()
+                   for style in ('Regular','Bold','Italic','BoldItalic')):
+            raise SystemExit('Hybrid font missing one or more faces. Supply --base-dir and --vazir.')
+        write(FONT_RULE, '''<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig>
+  <match target="scan">
+    <test name="family" compare="eq"><string>JetVazir Terminal</string></test>
+    <edit name="spacing" mode="assign"><int>100</int></edit>
+  </match>
+</fontconfig>
+''')
+        subprocess.run(['fc-cache', '-f', str(FONT_DIR)], check=True)
+        font = 'JetVazir Terminal'
+        mapping = ''
+    else:
+        font = args.base_family
+        mapping = ('symbol_map U+0600-U+06FF,U+0750-U+077F,U+0870-U+08FF,'
+                   'U+FB50-U+FDFF,U+FE70-U+FEFF Vazirmatn\n')
+    write(MANAGED/'persian.conf', f'''# Kitty cannot provide full bidirectional editing.
+font_family {font}
+bold_font auto
+italic_font auto
+bold_italic_font auto
+font_size {args.font_size}
+force_ltr no
+disable_ligatures never
+symbol_map U+1F300-U+1FAFF Noto Color Emoji
+{mapping}''')
+    include('persian')
+    managed_block(ZSHRC, 'unicode', '''# Keep the existing locale when it already supports Unicode.
+if [[ $(locale charmap 2>/dev/null) != UTF-8 ]]; then
+  if [[ $(LC_ALL=C.UTF-8 locale charmap 2>/dev/null) == UTF-8 ]]; then
+    export LC_ALL=C.UTF-8
+  elif [[ $(LC_ALL=en_US.UTF-8 locale charmap 2>/dev/null) == UTF-8 ]]; then
+    export LC_ALL=en_US.UTF-8
+  fi
+fi
+setopt MULTIBYTE''', prepend=True)
+    target = Path(os.environ.get('KITTY_FA_BIN_DIR', HOME/'.local/bin'))/'fa-view'
+    target.parent.mkdir(parents=True, exist_ok=True)
+    write(target, (ROOT/'scripts/fa-view').read_text(encoding='utf-8'))
+    target.chmod(0o755)
+    if str(target.parent) not in os.environ.get('PATH', '').split(os.pathsep):
+        print(f'Add {target.parent} to PATH to run fa-view.', file=sys.stderr)
+    print('Persian settings applied. Full visual bidi is available for read-only text via fa-view.')
+
+def appearance(args):
+    require('kitty')
+    version = kitty_version()
+    text = (ROOT/'themes'/f'{args.theme}.conf').read_text(encoding='utf-8')
+    if version < (0, 41):
+        text = '\n'.join(line for line in text.splitlines()
+                         if not line.startswith(('cursor_trail', 'cursor_shape_unfocused',
+                                                 'visual_bell_duration', 'visual_bell_color'))) + '\n'
+        text = re.sub(r'(cursor_blink_interval\s+[0-9.]+)\s+ease-in-out', r'\1', text)
+    write(MANAGED/'appearance.conf', text)
+    include('appearance')
+    print(f'Appearance: {args.theme}; Kitty version: {version[0]}.{version[1]}')
+
+def default(args):
+    require('kitty')
+    for name in ('xdg-terminals.list','gnome-xdg-terminals.list'):
+        path = CONFIG/name
+        existing = path.read_text(encoding='utf-8').splitlines() if path.exists() else []
+        lines = ['kitty.desktop'] + [line for line in existing if line != 'kitty.desktop']
+        write(path, '\n'.join(lines)+'\n')
+    if shutil.which('gsettings'):
+        schema = 'org.gnome.desktop.default-applications.terminal'
+        if schema in subprocess.run(['gsettings','list-schemas'],text=True,capture_output=True).stdout.splitlines():
+            for key, value in (('exec','kitty'),('exec-arg','--')):
+                subprocess.run(['gsettings','set',schema,key,value],check=True)
+    if args.system:
+        if not shutil.which('update-alternatives'):
+            raise SystemExit('This distribution does not provide update-alternatives.')
+        require('sudo')
+        try:
+            subprocess.run(['sudo','update-alternatives','--set','x-terminal-emulator',
+                            shutil.which('kitty')], check=True)
+        except subprocess.CalledProcessError:
+            raise SystemExit('System alternative could not be changed. User-level preferences were applied.')
+    print('User-level defaults set. Use --system on Debian-like systems for the system alternative.')
+
+def remove(args):
+    for name in ('persian', 'appearance') if args.feature == 'all' else (args.feature,):
+        managed_block(KITTY/'kitty.conf', name)
+        if name == 'persian':
+            managed_block(ZSHRC, 'unicode')
+    print(f'Managed settings removed. Backups: {STATE}/backups')
+
+def setup(args):
+    install_persian(args)
+    appearance(args)
+    if args.set_default:
+        args.system = False
+        default(args)
+
+def status(_):
+    print('Kitty:', kitty_version(), 'config:', KITTY/'kitty.conf')
+    for path in (MANAGED/'persian.conf', MANAGED/'appearance.conf', FONT_DIR, ZSHRC):
+        print('present' if path.exists() else 'missing', path)
+    for cmd in ('kitty','zsh','fc-match','pango-view'):
+        print(cmd, shutil.which(cmd) or 'missing')
+    try:
+        locale_result = subprocess.run(['locale','charmap'], text=True, capture_output=True)
+        print('Locale encoding:', locale_result.stdout.strip() or 'unavailable')
+        if locale_result.stdout.strip() != 'UTF-8':
+            print('  Configure a UTF-8 locale for multilingual shell input.')
+    except FileNotFoundError:
+        print('Locale command missing.')
+    for family in ('JetBrainsMono Nerd Font', 'JetBrains Mono', 'Vazirmatn', 'JetVazir Terminal'):
+        if has_font(family):
+            print('Font:', family, font_match(family)[1])
+        else:
+            print('Font not installed:', family)
+    if kitty_version() < (0, 41):
+        print('Reduced animation mode: Kitty 0.41+ is recommended.')
+    if shutil.which('update-alternatives'):
+        result = subprocess.run(['update-alternatives','--query','x-terminal-emulator'],
+                                text=True,capture_output=True)
+        print(next((line for line in result.stdout.splitlines() if line.startswith('Value:')),
+                   'System terminal alternative unavailable'))
+    if kitty_version() >= (0, 41) and (KITTY/'kitty.conf').exists():
+        checker = ('from kitty.config import load_config; import sys; '
+                   'errors=[]; load_config(sys.argv[1], accumulate_bad_lines=errors); '
+                   'print("Configuration parse errors:", len(errors)); '
+                   'print(*errors, sep="\\n"); raise SystemExit(bool(errors))')
+        parsed = subprocess.run(['kitty','+runpy',checker,str(KITTY/'kitty.conf')],
+                                text=True,capture_output=True)
+        if parsed.stdout:
+            print(parsed.stdout.strip())
+        if parsed.returncode:
+            print('  Configuration check needs attention:', parsed.stderr.strip())
+    print('Kitty does not support full mixed-direction editing.')
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest='command', required=True)
+    def persian_options(command):
+        command.add_argument('--method', choices=('auto','hybrid','mapped'), default='auto')
+        command.add_argument('--base-family', default='JetBrainsMono Nerd Font')
+        command.add_argument('--base-dir', type=Path)
+        command.add_argument('--base-prefix', default='JetBrainsMonoNerdFont')
+        command.add_argument('--vazir', type=Path)
+        command.add_argument('--font-size', type=float, default=12)
+
+    p = commands.add_parser('persian', help='Install Persian font and Zsh settings')
+    persian_options(p)
+    p.set_defaults(handler=install_persian)
+    setup_parser = commands.add_parser('setup', help='Install Persian + one appearance together')
+    persian_options(setup_parser)
+    setup_parser.add_argument('--theme', choices=THEMES, default='midnight')
+    setup_parser.add_argument('--set-default', action='store_true')
+    setup_parser.set_defaults(handler=setup)
+    a = commands.add_parser('appearance')
+    a.add_argument('theme', choices=THEMES)
+    a.set_defaults(handler=appearance)
+    d = commands.add_parser('default')
+    d.add_argument('--system', action='store_true')
+    d.set_defaults(handler=default)
+    r = commands.add_parser('remove')
+    r.add_argument('feature', choices=('persian','appearance','all'))
+    r.set_defaults(handler=remove)
+    commands.add_parser('status', aliases=['doctor'], help='Diagnose versions, dependencies, fonts and locale').set_defaults(handler=status)
+    args = parser.parse_args()
+    try:
+        args.handler(args)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        print(f'kitty-fa: {error}', file=sys.stderr)
+        print(f'Run kitty-fa doctor. Existing-file backups are under {STATE}/backups.', file=sys.stderr)
+        raise SystemExit(1)
+
+if __name__ == '__main__':
+    main()

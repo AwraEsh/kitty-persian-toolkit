@@ -1,0 +1,35 @@
+name: Linux smoke checks
+on:
+  push:
+  pull_request:
+
+jobs:
+  ubuntu:
+    strategy:
+      matrix:
+        os: [ubuntu-22.04, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m py_compile kitty-fa scripts/build-font.py scripts/fa-view
+      - run: bash scripts/smoke-test.sh
+
+  distributions:
+    strategy:
+      matrix:
+        distro: [fedora, arch]
+        include:
+          - distro: fedora
+            image: fedora:latest
+            install: dnf -y install python3 git
+          - distro: arch
+            image: archlinux:base
+            install: pacman -Syu --noconfirm python git
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - run: ${{ matrix.install }}
+      - uses: actions/checkout@v4
+      - run: python3 -m py_compile kitty-fa scripts/build-font.py scripts/fa-view
+      - run: bash scripts/smoke-test.sh

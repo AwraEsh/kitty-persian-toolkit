@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""Display Persian and mixed-direction plain text using Pango and Kitty graphics."""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+def preferred_font():
+    if shutil.which("fc-match"):
+        result = subprocess.run(["fc-match", "-f", "%{family}", "JetVazir Terminal"],
+                                capture_output=True, text=True)
+        if "JetVazir Terminal" in result.stdout.split(","):
+            return "JetVazir Terminal 15"
+    return "Vazirmatn 15"
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("file", nargs="?", type=Path, help="UTF-8 file; defaults to stdin")
+    parser.add_argument("--png", type=Path, help="Save a PNG instead of displaying it")
+    parser.add_argument("--font", default=preferred_font())
+    parser.add_argument("--foreground", default="#e4e9f4")
+    parser.add_argument("--background", default="#101522")
+    parser.add_argument("--width", type=int, default=900, help="Maximum image width in pixels")
+    args = parser.parse_args()
+    if args.width < 100:
+        parser.error("--width must be at least 100")
+    if not shutil.which("pango-view"):
+        parser.error("pango-view is required (see README)")
+    if args.file is None and sys.stdin.isatty():
+        parser.error("pass a UTF-8 file or pipe text into fa-view")
+    content = args.file.read_text(encoding="utf-8") if args.file else sys.stdin.read()
+    with tempfile.TemporaryDirectory(prefix="kitty-fa-") as directory:
+        folder = Path(directory)
+        source = folder / "text.txt"
+        source.write_text(content, encoding="utf-8")
+        image = args.png or folder / "text.png"
+        subprocess.run(["pango-view", "--no-display", "--pixels",
+                        "--font=" + args.font, "--foreground=" + args.foreground,
+                        "--background=" + args.background, "--margin=12",
+                        "--width=" + str(args.width), "--wrap=word-char",
+                        "--output=" + str(image), str(source)], check=True)
+        if args.png is None:
+            if not os.environ.get("KITTY_WINDOW_ID") or not sys.stdout.isatty():
+                parser.error("run inside Kitty or use --png")
+            subprocess.run(["kitty", "+kitten", "icat", "--stdin=no", "--transfer-mode=stream", "--align", "left", str(image)], check=True)
+
+if __name__ == "__main__":
+    try:
+        main()
+    except UnicodeError:
+        print("fa-view: input is not valid UTF-8. Convert the file to UTF-8 first.", file=sys.stderr)
+        raise SystemExit(1)
+    except (OSError, subprocess.CalledProcessError) as error:
+        print(f"fa-view: {error}. Check file permissions, Pango and Kitty availability.", file=sys.stderr)
+        raise SystemExit(1)

@@ -1,0 +1,10 @@
+# Changelog
+
+## 0.1.0
+
+- Separate Persian configuration, font generation, appearance, default-terminal and diagnosis commands.
+- Local hybrid JetBrains Mono Nerd Font / Vazirmatn builder with four faces and advance checks.
+- Optional Pango-based `fa-view` for mixed-direction read-only text inside Kitty.
+- Midnight, Aurora and Ember appearance profiles with configurable animation behavior.
+- Atomic managed configuration updates, backups, install/removal smoke checks, Linux CI and actual Kitty screenshots.
+- Documentation of native Kitty bidirectional limitations and tested behavior.
