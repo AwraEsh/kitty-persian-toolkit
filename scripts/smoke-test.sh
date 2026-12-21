@@ -77,5 +77,11 @@ grep -q 'Cancelled' "$scratch/cancelled"
 grep -q '^cursor_blink_interval 0$' "$XDG_CONFIG_HOME/kitty/kitty-fa/appearance.conf"
 printf '6\n2\ny\n' | "$repo/kitty-fa" wizard > "$scratch/removed"
 ! grep -q '^include kitty-fa/appearance.conf$' "$XDG_CONFIG_HOME/kitty/kitty.conf"
+if printf '2\n2\nNonexistent Font\n' | "$repo/kitty-fa" wizard > "$scratch/blocked" 2>&1; then
+    echo 'Expected wizard missing-font error' >&2
+    exit 1
+fi
+grep -q 'Wizard blocked' "$scratch/blocked"
+! grep -q '^include kitty-fa/persian.conf$' "$XDG_CONFIG_HOME/kitty/kitty.conf"
 python3 "$repo/scripts/test-wizard.py"
 echo "Wizard checks passed."

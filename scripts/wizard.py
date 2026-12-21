@@ -24,6 +24,10 @@ class Cancelled(Exception):
     """The user cancelled selection before applying changes."""
 
 
+class SetupBlocked(Exception):
+    """A missing prerequisite prevented the selected setup."""
+
+
 def parse_os_release(text):
     values = {}
     for line in text.splitlines():
@@ -201,7 +205,7 @@ def persian_command(dry_run):
             if importlib.util.find_spec('fontTools') is None:
                 print('FontTools is required for generation. Install your distribution’s python3-fonttools or python-fonttools package.')
                 if not dry_run:
-                    raise Cancelled
+                    raise SetupBlocked('Install FontTools before building the hybrid font.')
             command += source_paths(family)
         else:
             missing = [name for name in (family, 'Vazirmatn') if not installed(name)]
@@ -210,7 +214,7 @@ def persian_command(dry_run):
                 print('Install the source fonts and refresh Fontconfig with fc-cache -f.')
                 print('See README.fa.md for font download and installation steps.')
                 if not dry_run:
-                    raise Cancelled
+                    raise SetupBlocked('Install the missing fonts and rerun the wizard.')
     command += ['--font-size', font_size()]
     return command
 
@@ -340,6 +344,9 @@ def run(dry_run=False):
             choice = choose('Remove settings', {'1': 'Persian only', '2': 'Appearance only', '3': 'Both'})
             plan.append(['remove', {'1': 'persian', '2': 'appearance', '3': 'all'}[choice]])
         return execute(plan, dry_run)
+    except SetupBlocked as error:
+        print(f'Wizard blocked: {error}', file=sys.stderr)
+        return 1
     except (Cancelled, EOFError):
         print('\nCancelled before applying the selected configuration.')
         return 0

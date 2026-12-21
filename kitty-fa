@@ -91,7 +91,10 @@ def install_persian(args):
     if args.method == 'auto':
         if args.base_family == 'JetBrainsMono Nerd Font' and not has_font(args.base_family) and has_font('JetBrains Mono'):
             args.base_family = 'JetBrains Mono'
-        args.method = 'hybrid' if (FONT_DIR/'JetVazirTerminal-Regular.ttf').exists() else 'mapped'
+        args.method = 'hybrid' if all(
+            (FONT_DIR/f'JetVazirTerminal-{style}.ttf').is_file()
+            for style in ('Regular','Bold','Italic','BoldItalic')
+        ) else 'mapped'
     if args.method == 'mapped':
         missing = [family for family in (args.base_family, 'Vazirmatn') if not has_font(family)]
         if missing:
