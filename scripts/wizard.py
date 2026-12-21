@@ -10,6 +10,12 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / 'kitty-fa'
 FONT_FAMILY = 'JetBrainsMono Nerd Font'
+COLOR_MODE = 'auto'
+PALETTE = {
+    'accent': '1;36', 'primary': '1;37', 'muted': '90', 'secondary': '35',
+    'success': '1;32', 'warning': '1;33', 'error': '1;31',
+    'banner': '1;30;46', 'selected': '1;30;46',
+}
 FACES = ('Regular', 'Bold', 'Italic', 'BoldItalic')
 PACKAGE_MANAGERS = (
     (('debian', 'ubuntu', 'linuxmint', 'pop', 'raspbian'), 'apt', ('install',)),
@@ -83,19 +89,39 @@ def package_command(missing, release, available=shutil.which):
     return prefix + [command, *flags, *packages]
 
 
-def color(text, code):
-    if sys.stdout.isatty() and 'NO_COLOR' not in os.environ and os.environ.get('TERM') != 'dumb':
-        return f'\033[{code}m{text}\033[0m'
+def color(text, role):
+    enabled = COLOR_MODE == 'always' or (
+        COLOR_MODE == 'auto' and sys.stdout.isatty() and 'NO_COLOR' not in os.environ
+        and os.environ.get('TERM') != 'dumb'
+    )
+    if enabled:
+        return f'\033[{PALETTE.get(role, role)}m{text}\033[0m'
     return text
 
 
+def symbol(text, fallback):
+    try:
+        text.encode(sys.stdout.encoding or 'utf-8')
+        return text
+    except (UnicodeError, LookupError):
+        return fallback
+
+
 def heading(text):
-    print('\n' + color(text, '1;36'))
+    print('\n' + color(symbol('━━  ', '--  '), 'accent') + color(text, 'primary'))
+
+
+def status_line(label, value, role='primary'):
+    print('  ' + color(f'{label:<13}', 'muted') + color(value, role))
+
+
+def alert(message, role='warning'):
+    print('  ' + color('!', role) + ' ' + message)
 
 
 def ask(prompt, default=None):
-    suffix = f' [{default}]' if default is not None else ''
-    answer = input(f'{prompt}{suffix}: ').strip()
+    suffix = f' {color(f"[{default}]", "accent")}' if default is not None else ''
+    answer = input(f'  {color(symbol("❯", ">"), "accent")} {prompt}{suffix}: ').strip()
     if answer.lower() == 'q':
         raise Cancelled
     return answer or default or ''
@@ -104,21 +130,23 @@ def ask(prompt, default=None):
 def choose(title, options, default='1'):
     heading(title)
     for key, label in options.items():
-        print(f'  {key}. {label}')
-    print('  q. Cancel')
+        marker = color(symbol('›', '>'), 'accent') if key == default else ' '
+        badge = color(f' {key} ', 'selected') if key == default else color(f' {key} ', 'secondary')
+        suffix = '  ' + color('default', 'muted') if key == default else ''
+        print(f'  {marker} {badge}  {label}{suffix}')
+    print('    ' + color(' q ', 'muted') + '  Cancel')
     while True:
         answer = ask('Choose', default)
         if answer in options:
             return answer
-        print('Enter one of the displayed choices, or q to cancel.')
-
+        alert('Enter one of the displayed choices, or q to cancel.')
 
 def yes_no(prompt, default=False):
     while True:
         answer = ask(prompt + ' (y/n)', 'y' if default else 'n').lower()
         if answer in ('y', 'yes', 'n', 'no'):
             return answer in ('y', 'yes')
-        print('Enter y or n.')
+        alert('Enter y or n.')
 
 
 def font_match(family):
@@ -159,7 +187,7 @@ def font_size():
                 return value
         except ValueError:
             pass
-        print('Enter a number from 6 to 48.')
+        alert('Enter a number from 6 to 48.')
 
 
 def path_prompt(label, default, kind):
@@ -167,7 +195,7 @@ def path_prompt(label, default, kind):
         value = Path(ask(label, default)).expanduser()
         if (value.is_dir() if kind == 'directory' else value.is_file()):
             return value
-        print(f'{label}: {value} is not an existing {kind}.')
+        alert(f'{label}: {value} is not an existing {kind}.')
 
 
 def source_paths(family):
@@ -183,7 +211,7 @@ def source_paths(family):
         missing = [style for style in FACES if not (directory / f'{prefix}-{style}.ttf').is_file()]
         if not missing:
             break
-        print('Missing TTF faces: ' + ', '.join(missing) + '. Check the directory and prefix.')
+        alert('Missing TTF faces: ' + ', '.join(missing) + '. Check the directory and prefix.')
     vazir = path_prompt('Variable Vazirmatn TTF file', vazir_file or None, 'file')
     return ['--base-dir', str(directory), '--base-prefix', prefix, '--vazir', str(vazir)]
 
@@ -210,7 +238,7 @@ def persian_command(dry_run):
         else:
             missing = [name for name in (family, 'Vazirmatn') if not installed(name)]
             if missing:
-                print('Missing font families: ' + ', '.join(missing))
+                alert('Missing font families: ' + ', '.join(missing))
                 print('Install the source fonts and refresh Fontconfig with fc-cache -f.')
                 print('See README.fa.md for font download and installation steps.')
                 if not dry_run:
@@ -220,9 +248,9 @@ def persian_command(dry_run):
 
 
 def appearance_command():
-    theme = choose('Appearance', {'1': 'Midnight - deep blue / teal',
-                                  '2': 'Aurora - violet / lavender',
-                                  '3': 'Ember - warm charcoal / amber'})
+    theme = choose('Appearance', {'1': color(symbol('●', '*'), 'accent') + '  Midnight - deep blue / teal',
+                                  '2': color(symbol('●', '*'), 'secondary') + '  Aurora - violet / lavender',
+                                  '3': color(symbol('●', '*'), 'warning') + '  Ember - warm charcoal / amber'})
     effects = choose('Cursor effects', {'1': 'Theme defaults (animated cursor on supported Kitty)',
                                         '2': 'Reduced motion (ordinary blink, no trail)',
                                         '3': 'No cursor animation (steady cursor)'})
@@ -273,10 +301,10 @@ def dependencies(required, release, dry_run):
 def execute(plan, dry_run):
     heading('Review your setup')
     for index, command in enumerate(plan, 1):
-        print(f'  {index}. {shlex.join(["./kitty-fa", *command])}')
+        print(f'  {color(f"{index:02d}", "accent")}  {color(shlex.join(["./kitty-fa", *command]), "secondary")}')
     print('Toolkit configuration changes use managed blocks and existing-file backups.')
     if dry_run:
-        print(color('Dry run complete. No configuration was written.', '1;32'))
+        print('\n' + color('  ' + symbol('✓', '+') + ' Dry run complete. No configuration was written.', 'success'))
         return 0
     if plan != [['doctor']] and not yes_no('Apply these changes?'):
         raise Cancelled
@@ -287,31 +315,38 @@ def execute(plan, dry_run):
             print(f'Step {index} failed (exit {result.returncode}). '
                   'Completed steps remain applied. See the error, run doctor, then retry or remove managed settings.')
             return result.returncode
-    print('\n' + color('Setup finished.', '1;32'))
+    print('\n' + color('  ' + symbol('✓', '+') + ' Setup finished.', 'success'))
     print('Open a new Kitty window and Zsh shell to refresh settings. Run ./kitty-fa doctor to verify.')
     return 0
 
 
-def run(dry_run=False):
+def run(dry_run=False, color_mode='auto'):
+    global COLOR_MODE
+    COLOR_MODE = color_mode
     release = system_release()
-    print(color('KITTY PERSIAN TOOLKIT', '1;36'))
-    print('Interactive setup | ' + release.get('PRETTY_NAME', release.get('NAME', 'Unknown Linux')))
-    print('Desktop: ' + (os.environ.get('XDG_CURRENT_DESKTOP') or 'not detected'))
-    print('Python: ' + '.'.join(map(str, sys.version_info[:3])))
+    print()
+    print(color('  KITTY PERSIAN TOOLKIT  ', 'banner'))
+    print(color('  Interactive setup', 'secondary') + '  ' + symbol('·', '|') + '  Persian / Zsh / Terminal')
+    heading('System check')
+    status_line('Distribution', release.get('PRETTY_NAME', release.get('NAME', 'Unknown Linux')))
+    status_line('Desktop', os.environ.get('XDG_CURRENT_DESKTOP') or 'not detected')
+    status_line('Python', '.'.join(map(str, sys.version_info[:3])))
     if shutil.which('kitty'):
         try:
             result = subprocess.run(['kitty', '--version'], capture_output=True, text=True, timeout=5)
             if result.returncode == 0:
-                print('Kitty: ' + result.stdout.strip())
+                status_line('Kitty', result.stdout.strip().removeprefix('kitty '), 'success')
             else:
-                print('Kitty: installed (version check failed)')
+                status_line('Kitty', 'installed (version check failed)', 'warning')
         except (OSError, subprocess.SubprocessError):
-            print('Kitty: installed (version unavailable)')
+            status_line('Kitty', 'installed (version unavailable)', 'warning')
     else:
-        print('Kitty: not installed')
-    print('Pango viewer: ' + ('available' if shutil.which('pango-view') else 'optional dependency missing'))
+        status_line('Kitty', 'not installed', 'warning')
+    pango = bool(shutil.which('pango-view'))
+    status_line('Pango viewer', 'available' if pango else 'optional dependency missing',
+                'success' if pango else 'warning')
     if dry_run:
-        print('Preview mode: no settings or packages will be changed.')
+        print('\n  ' + color(' PREVIEW ', 'selected') + '  No settings or packages will be changed.')
     try:
         mode = choose('What would you like to configure?', {
             '1': 'Full setup (Persian, appearance, optional default terminal)',
@@ -348,7 +383,7 @@ def run(dry_run=False):
         print(f'Wizard blocked: {error}', file=sys.stderr)
         return 1
     except (Cancelled, EOFError):
-        print('\nCancelled before applying the selected configuration.')
+        print('\n' + color('  Cancelled before applying the selected configuration.', 'warning'))
         return 0
     except KeyboardInterrupt:
         print('\nInterrupted. If an operation had started, use doctor to check completed steps.')

@@ -58,7 +58,7 @@ cd kitty-persian-toolkit
 
 ![Interactive setup wizard](screenshots/wizard.png)
 
-The wizard detects the Linux distribution and available dependencies, offers an explicitly selected package-manager command where supported, lets you choose font mapping or a local hybrid build, selects a theme and cursor-motion level, and presents the configuration plan before execution. Use q to cancel. The dry run performs no installation or configuration writes. The [full Persian guide](README.fa.md) explains every option.
+The wizard uses an adaptive color interface. Use `--color always` to explicitly enable colors, or `--color never` for plain output. The wizard detects the Linux distribution and available dependencies, offers an explicitly selected package-manager command where supported, lets you choose font mapping or a local hybrid build, selects a theme and cursor-motion level, and presents the configuration plan before execution. Use q to cancel. The dry run performs no installation or configuration writes. The [full Persian guide](README.fa.md) explains every option.
 
 For a non-interactive one-command setup, after installing the fonts:
 

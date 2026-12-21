@@ -307,9 +307,11 @@ def main():
     commands.add_parser('status', aliases=['doctor'], help='Diagnose versions, dependencies, fonts and locale').set_defaults(handler=status)
     wizard_parser = commands.add_parser('wizard', help='Interactive setup and configuration review')
     wizard_parser.add_argument('--dry-run', action='store_true', help='Review a plan without changing files or installing packages')
+    wizard_parser.add_argument('--color', choices=('auto','always','never'), default='auto',
+                               help='Color output preference (default: auto)')
     def wizard(args):
         from scripts.wizard import run
-        raise SystemExit(run(args.dry_run))
+        raise SystemExit(run(args.dry_run, args.color))
     wizard_parser.set_defaults(handler=wizard)
     args = parser.parse_args()
     try:

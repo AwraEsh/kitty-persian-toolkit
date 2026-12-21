@@ -36,6 +36,11 @@ class WizardTests(unittest.TestCase):
     def test_unknown_distribution(self):
         self.assertIsNone(wizard.package_manager({'ID': 'nixos'}, lambda name: name))
 
+    def test_color_preference(self):
+        for mode, expected in (('always', True), ('never', False)):
+            with self.subTest(mode=mode), patch('scripts.wizard.COLOR_MODE', mode):
+                self.assertEqual('\033[' in wizard.color('test', 'accent'), expected)
+
     @patch('scripts.wizard.subprocess.run')
     def test_dry_run_never_executes(self, run):
         self.assertEqual(wizard.execute([['appearance', 'midnight', '--effects', 'off']], True), 0)
