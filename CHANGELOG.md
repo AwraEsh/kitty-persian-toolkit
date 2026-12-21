@@ -4,6 +4,7 @@
 
 - Use the existing Python runtime for the idempotence test on minimal Linux containers that do not ship the `cmp` command.
 - Allow Fedora and Arch CI checks to complete independently.
+- Update GitHub checkout to its Node.js 24 runtime and add CI status to the README.
 
 ## 0.1.0
 

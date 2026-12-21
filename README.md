@@ -1,5 +1,7 @@
 # Kitty Persian Toolkit
 
+[![Linux smoke checks](https://github.com/AwraEsh/kitty-persian-toolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/AwraEsh/kitty-persian-toolkit/actions/workflows/ci.yml)
+
 Independent tools for Persian-friendly Kitty and Zsh configuration, local font composition, and terminal appearance.
 
 The toolkit keeps the Latin and ASCII numeral glyph advances of JetBrains Mono Nerd Font, adds the Arabic-script glyphs and shaping tables of Vazirmatn, and provides three interchangeable appearance profiles.

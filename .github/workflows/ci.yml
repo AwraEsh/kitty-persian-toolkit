@@ -1,7 +1,11 @@
 name: Linux smoke checks
 on:
   push:
+    branches: [main]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   ubuntu:
@@ -10,7 +14,9 @@ jobs:
         os: [ubuntu-22.04, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - run: python3 -m py_compile kitty-fa scripts/build-font.py scripts/fa-view
       - run: bash scripts/smoke-test.sh
 
@@ -31,6 +37,8 @@ jobs:
       image: ${{ matrix.image }}
     steps:
       - run: ${{ matrix.install }}
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - run: python3 -m py_compile kitty-fa scripts/build-font.py scripts/fa-view
       - run: bash scripts/smoke-test.sh
