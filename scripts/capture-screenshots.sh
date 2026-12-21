@@ -27,16 +27,30 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir -p "$repo/screenshots"
-for mode in midnight aurora ember combined; do
+if [[ "$#" -eq 0 ]]; then
+    set -- midnight aurora ember combined wizard
+fi
+for mode in "$@"; do
+    case "$mode" in
+        midnight|aurora|ember|combined|wizard) ;;
+        *) echo "Unknown preview: $mode" >&2; exit 1 ;;
+    esac
+    width=800
+    height=380
     theme=$mode
     preview="$repo/scripts/preview.sh"
     if [[ "$mode" == combined ]]; then
         theme=midnight
         preview="$repo/scripts/preview-combined.sh"
+    elif [[ "$mode" == wizard ]]; then
+        theme=midnight
+        preview="$repo/scripts/preview-wizard.sh"
+        width=900
+        height=580
     fi
     title="Kitty FA screenshot $mode $$"
     kitty --title "$title" --config "$repo/themes/$theme.conf" \
-      -o remember_window_size=no -o initial_window_width=800 -o initial_window_height=380 \
+      -o remember_window_size=no -o initial_window_width="$width" -o initial_window_height="$height" \
       -o "font_family=${KITTY_FA_SCREEN_FONT:-JetVazir Terminal}" -o font_size=12 \
       -o background_opacity=1 -o cursor_blink_interval=0 \
       sh "$preview" > "$scratch/kitty.log" 2>&1 &

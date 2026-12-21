@@ -2,6 +2,8 @@
 
 [![Linux smoke checks](https://github.com/AwraEsh/kitty-persian-toolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/AwraEsh/kitty-persian-toolkit/actions/workflows/ci.yml)
 
+[راهنمای کامل فارسی](README.fa.md)
+
 Independent tools for Persian-friendly Kitty and Zsh configuration, local font composition, and terminal appearance.
 
 The toolkit keeps the Latin and ASCII numeral glyph advances of JetBrains Mono Nerd Font, adds the Arabic-script glyphs and shaping tables of Vazirmatn, and provides three interchangeable appearance profiles.
@@ -47,7 +49,18 @@ cd kitty-persian-toolkit
 ./kitty-fa doctor
 ```
 
-For a guided one-command setup, after installing the fonts:
+### Interactive wizard
+
+```sh
+./kitty-fa wizard --dry-run
+./kitty-fa wizard
+```
+
+![Interactive setup wizard](screenshots/wizard.png)
+
+The wizard detects the Linux distribution and available dependencies, offers an explicitly selected package-manager command where supported, lets you choose font mapping or a local hybrid build, selects a theme and cursor-motion level, and presents the configuration plan before execution. Use q to cancel. The dry run performs no installation or configuration writes. The [full Persian guide](README.fa.md) explains every option.
+
+For a non-interactive one-command setup, after installing the fonts:
 
 ```sh
 ./kitty-fa setup --theme midnight --set-default
@@ -86,6 +99,8 @@ The script installs only user-local fonts, a targeted Fontconfig rule, a Kitty c
 ./kitty-fa appearance aurora
 ./kitty-fa appearance ember
 ```
+
+Use `--effects reduced` for a simple blink without a trail, or `--effects off` for a steady cursor. The same option is available in `setup` and the wizard.
 
 Each command replaces the managed appearance include. You can apply an appearance by itself or alongside the Persian settings. Kitty 0.41+ gets a smoothly blinking beam, a short animated cursor trail, a visual bell, a coordinated 16-color palette, tab styling and padding.
 
@@ -161,6 +176,7 @@ Configuration files are written atomically, and existing files are backed up. If
 
 ```sh
 bash scripts/smoke-test.sh
+python3 scripts/test-wizard.py
 bash scripts/capture-screenshots.sh  # optional, X11 + ImageMagick
 ```
 

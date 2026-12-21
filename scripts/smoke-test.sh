@@ -58,3 +58,24 @@ KITTY_FA_TEST_VERSION=0.25.0 "$repo/kitty-fa" appearance aurora
 grep -q '^export EXAMPLE=1$' "$ZDOTDIR/.zshrc"
 grep -q '^font_family monospace$' "$XDG_CONFIG_HOME/kitty/kitty.conf"
 echo "Smoke test passed."
+
+# Wizard integration tests use the same isolated config and mocked programs.
+cp "$XDG_CONFIG_HOME/kitty/kitty.conf" "$scratch/wizard-before"
+printf '3\n2\n2\n' | "$repo/kitty-fa" wizard --dry-run > "$scratch/plan"
+grep -q 'appearance aurora --effects reduced' "$scratch/plan"
+python3 - "$XDG_CONFIG_HOME/kitty/kitty.conf" "$scratch/wizard-before" <<'PYTEST'
+from pathlib import Path
+import sys
+assert Path(sys.argv[1]).read_bytes() == Path(sys.argv[2]).read_bytes()
+PYTEST
+printf '3\n3\n3\ny\n' | "$repo/kitty-fa" wizard > "$scratch/applied"
+grep -q 'Setup finished' "$scratch/applied"
+grep -q '^cursor_trail 0$' "$XDG_CONFIG_HOME/kitty/kitty-fa/appearance.conf"
+grep -q '^cursor_blink_interval 0$' "$XDG_CONFIG_HOME/kitty/kitty-fa/appearance.conf"
+printf '3\n1\n1\nn\n' | "$repo/kitty-fa" wizard > "$scratch/cancelled"
+grep -q 'Cancelled' "$scratch/cancelled"
+grep -q '^cursor_blink_interval 0$' "$XDG_CONFIG_HOME/kitty/kitty-fa/appearance.conf"
+printf '6\n2\ny\n' | "$repo/kitty-fa" wizard > "$scratch/removed"
+! grep -q '^include kitty-fa/appearance.conf$' "$XDG_CONFIG_HOME/kitty/kitty.conf"
+python3 "$repo/scripts/test-wizard.py"
+echo "Wizard checks passed."
