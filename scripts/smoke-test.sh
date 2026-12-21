@@ -33,7 +33,11 @@ printf 'export EXAMPLE=1\n' > "$ZDOTDIR/.zshrc"
 "$repo/kitty-fa" appearance ember
 cp "$ZDOTDIR/.zshrc" "$scratch/expected-zshrc"
 "$repo/kitty-fa" persian --method mapped
-cmp "$ZDOTDIR/.zshrc" "$scratch/expected-zshrc"
+python3 - "$ZDOTDIR/.zshrc" "$scratch/expected-zshrc" <<'PYTEST'
+from pathlib import Path
+import sys
+assert Path(sys.argv[1]).read_bytes() == Path(sys.argv[2]).read_bytes()
+PYTEST
 test "$(grep -c '^include kitty-fa/persian.conf$' "$XDG_CONFIG_HOME/kitty/kitty.conf")" = 1
 test "$(grep -c '^include kitty-fa/appearance.conf$' "$XDG_CONFIG_HOME/kitty/kitty.conf")" = 1
 grep -q '^font_family monospace$' "$XDG_CONFIG_HOME/kitty/kitty.conf"

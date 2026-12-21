@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- Use the existing Python runtime for the idempotence test on minimal Linux containers that do not ship the `cmp` command.
+- Allow Fedora and Arch CI checks to complete independently.
+
 ## 0.1.0
 
 - Separate Persian configuration, font generation, appearance, default-terminal and diagnosis commands.
